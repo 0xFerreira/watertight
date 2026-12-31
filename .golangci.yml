@@ -1,0 +1,22 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - exhaustive
+    - forbidigo
+    - gochecksumtype
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: false
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^(fiber|c)\.(Ctx\.)?(JSON|JSONP|XML|Send|SendString|SendStatus|SendStream|Write|WriteString|Writef|NewError)$
+          pkg: ^github\.com/gofiber/fiber/v2$
+          msg: answer through the response package
+    gochecksumtype:
+      default-signifies-exhaustive: false
+  exclusions:
+    rules:
+      - path: ^cmd/watertight/api/internal/response/
+        linters: [forbidigo]
