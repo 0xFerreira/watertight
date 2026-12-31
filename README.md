@@ -1,8 +1,6 @@
 # watertight
 
-A small Go backend, from HTTP to Postgres, that shows where the walls between layers go and makes the compiler and the linter hold them up. The app is a todo list on purpose: the structure is the point.
-
-A work in progress, built one decision at a time.
+A small Go backend, from HTTP to Postgres, that shows where the walls between layers go and makes the compiler and the linter hold them up. The app is a todo list with users.
 
 ```
 cmd/watertight/
@@ -30,10 +28,10 @@ Each layer knows only the one below it and has its own types, even when two look
 
 ## Running it
 
-Go 1.27 and Postgres 18. The server doesn't run the migrations yet, so apply them with [goose](https://github.com/pressly/goose):
+Needs Go 1.27, Postgres 18, [goose](https://github.com/pressly/goose) for the migrations and golangci-lint 2 for the lint.
 
 ```sh
 goose -dir internal/db/migrations postgres "$DATABASE_URL" up
 DATABASE_URL=... APP_JWT_SECRET=... go run ./cmd/watertight   # 127.0.0.1:18090
-make lint                                                     # needs golangci-lint 2
+make lint
 ```
