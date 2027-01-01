@@ -2,10 +2,21 @@ version: "2"
 linters:
   default: none
   enable:
+    - depguard
     - exhaustive
     - forbidigo
     - gochecksumtype
   settings:
+    depguard:
+      rules:
+        pure-rules:
+          list-mode: strict
+          files: ["**/internal/rules/*.go", "!$test"]
+          allow: [errors, math, slices, strings, time, uuid]
+        store-decides-nothing:
+          list-mode: strict
+          files: ["**/internal/store/*.go"]
+          allow: [$gostd, uuid, github.com/jmoiron/sqlx, golang.org/x/crypto]
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:
@@ -14,9 +25,14 @@ linters:
         - pattern: ^(fiber|c)\.(Ctx\.)?(JSON|JSONP|XML|Send|SendString|SendStatus|SendStream|Write|WriteString|Writef|NewError)$
           pkg: ^github\.com/gofiber/fiber/v2$
           msg: answer through the response package
+        - pattern: ^time\.(Now|Since|Until)$
+          msg: services get the clock from their constructor
     gochecksumtype:
       default-signifies-exhaustive: false
   exclusions:
     rules:
       - path: ^cmd/watertight/api/internal/response/
+        linters: [forbidigo]
+      - path-except: ^internal/services/
+        text: get the clock from their constructor
         linters: [forbidigo]

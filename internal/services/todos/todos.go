@@ -1,7 +1,14 @@
 package todos
 
-import "github.com/jmoiron/sqlx"
+import (
+	"time"
 
-type Service struct{ db *sqlx.DB }
+	"github.com/jmoiron/sqlx"
+)
 
-func New(db *sqlx.DB) *Service { return &Service{db: db} }
+type Service struct {
+	db  *sqlx.DB
+	now func() time.Time
+}
+
+func New(db *sqlx.DB, now func() time.Time) *Service { return &Service{db: db, now: now} }

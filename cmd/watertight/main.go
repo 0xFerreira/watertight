@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"time"
 
 	"watertight/cmd/watertight/api"
 	"watertight/internal/db"
@@ -32,5 +33,5 @@ func run() error {
 
 	const addr = "127.0.0.1:18090"
 	slog.Info("listening", "addr", addr)
-	return api.New(api.Dependencies{Todos: todos.New(d), Users: users.New(d), AppJWTSecret: secret}).Listen(addr)
+	return api.New(api.Dependencies{Todos: todos.New(d, time.Now), Users: users.New(d), AppJWTSecret: secret}).Listen(addr)
 }

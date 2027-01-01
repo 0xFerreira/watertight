@@ -3,4 +3,7 @@ lint:
 	@./scripts/lint-tables.sh
 	@./scripts/lint-store-leak.sh
 
-.PHONY: lint
+test:
+	@go test ./...
+
+.PHONY: lint test
