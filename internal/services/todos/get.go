@@ -19,6 +19,7 @@ type GetResult struct {
 	ID         uuid.UUID
 	AssigneeID *uuid.UUID
 	Title      string
+	Status     Status
 	DueAt      *time.Time
 	Done       bool
 }
@@ -52,5 +53,5 @@ func (s *Service) Get(ctx context.Context, p *GetParams) (*GetResult, GetError) 
 }
 
 func toGetResult(r *store.GetTodoRow) *GetResult {
-	return &GetResult{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, DueAt: r.DueAt, Done: r.DoneAt != nil}
+	return &GetResult{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, Status: toStatus(r.Status), DueAt: r.DueAt, Done: r.DoneAt != nil}
 }

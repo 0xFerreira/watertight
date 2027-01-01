@@ -27,6 +27,11 @@ type AssignNotFound struct{}
 func (*AssignNotFound) Error() string { return "todo not found" }
 func (*AssignNotFound) assignError()  {}
 
+type AssignNotOpen struct{}
+
+func (*AssignNotOpen) Error() string { return "todo not paid for or already done" }
+func (*AssignNotOpen) assignError()  {}
+
 type AssignPingPong struct{}
 
 func (*AssignPingPong) Error() string { return "back to who gave it" }
@@ -50,6 +55,9 @@ func (s *Service) Assign(ctx context.Context, p *AssignParams) AssignError {
 	}
 	if err != nil {
 		return &AssignUnexpected{fmt.Errorf("assign: %w", err)}
+	}
+	if !row.Open {
+		return &AssignNotOpen{}
 	}
 	if !rules.CanAssign(p.HolderID, p.To, row.GivenBy) {
 		return &AssignPingPong{}

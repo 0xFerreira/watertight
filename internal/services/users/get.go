@@ -12,8 +12,9 @@ import (
 type GetParams struct{ ID uuid.UUID }
 
 type GetResult struct {
-	ID   uuid.UUID
-	Name string
+	ID    uuid.UUID
+	Name  string
+	Email string
 }
 
 //sumtype:decl
@@ -41,5 +42,5 @@ func (s *Service) Get(ctx context.Context, p *GetParams) (*GetResult, GetError) 
 	if err != nil {
 		return nil, &GetUnexpected{fmt.Errorf("get user: %w", err)}
 	}
-	return &GetResult{ID: row.ID, Name: row.Name}, nil
+	return &GetResult{ID: row.ID, Name: row.Name, Email: row.Email}, nil
 }

@@ -17,6 +17,7 @@ type getTodoResponse struct {
 	ID         uuid.UUID  `json:"id"`
 	AssigneeID *uuid.UUID `json:"assigneeId"`
 	Title      string     `json:"title"`
+	Status     string     `json:"status"`
 	DueAt      *time.Time `json:"dueAt"`
 	Done       bool       `json:"done"`
 }
@@ -39,26 +40,30 @@ func (s *Surface) getTodo(c *fiber.Ctx) error {
 }
 
 func toGetTodoResponse(r *todos.GetResult) *getTodoResponse {
-	return &getTodoResponse{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, DueAt: r.DueAt, Done: r.Done}
+	return &getTodoResponse{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, Status: todoStatus(r.Status), DueAt: r.DueAt, Done: r.Done}
 }
 
 type createTodoRequest struct {
-	Title string `json:"title"`
+	ID    uuid.UUID `json:"id"`
+	Title string    `json:"title"`
 }
 
 type createTodoResponse struct {
-	ID uuid.UUID `json:"id"`
+	ID     uuid.UUID `json:"id"`
+	Status string    `json:"status"`
 }
 
 func (s *Surface) createTodo(c *fiber.Ctx) error {
 	var req createTodoRequest
-	if err := c.BodyParser(&req); err != nil || strings.TrimSpace(req.Title) == "" {
+	if err := c.BodyParser(&req); err != nil || req.ID == uuid.Nil() || strings.TrimSpace(req.Title) == "" {
 		return response.BadRequest(c, "INVALID_BODY")
 	}
-	res, createErr := s.todos.Create(c.UserContext(), &todos.CreateParams{OwnerID: auth.Caller(c), Title: req.Title})
+	res, createErr := s.todos.Create(c.UserContext(), &todos.CreateParams{ID: req.ID, OwnerID: auth.Caller(c), Title: req.Title})
 	switch createErr.(type) {
 	case nil:
-		return response.Created(c, &createTodoResponse{ID: res.ID})
+		return response.Created(c, &createTodoResponse{ID: req.ID, Status: todoStatus(res.Status)})
+	case *todos.CreateIDTaken:
+		return response.Conflict(c, "TODO_ID_TAKEN")
 	case *todos.CreateUnexpected:
 		return response.InternalError(c, createErr)
 	}
@@ -84,6 +89,8 @@ func (s *Surface) postponeTodo(c *fiber.Ctx) error {
 		return response.Success(c, nil)
 	case *todos.PostponeNotFound:
 		return response.NotFound(c, "TODO_NOT_FOUND")
+	case *todos.PostponeNotOpen:
+		return response.Conflict(c, "TODO_NOT_OPEN")
 	case *todos.PostponeTooFar:
 		return response.Conflict(c, "POSTPONE_TOO_FAR")
 	case *todos.PostponeConflict:
@@ -121,6 +128,8 @@ func (s *Surface) assignTodo(c *fiber.Ctx) error {
 		return response.Success(c, nil)
 	case *todos.AssignNotFound:
 		return response.NotFound(c, "TODO_NOT_FOUND")
+	case *todos.AssignNotOpen:
+		return response.Conflict(c, "TODO_NOT_OPEN")
 	case *todos.AssignPingPong:
 		return response.Conflict(c, "ASSIGN_PING_PONG")
 	case *todos.AssignConflict:
@@ -142,12 +151,133 @@ func (s *Surface) completeTodo(c *fiber.Ctx) error {
 		return response.Success(c, nil)
 	case *todos.CompleteNotFound:
 		return response.NotFound(c, "TODO_NOT_FOUND")
+	case *todos.CompleteNotOpen:
+		return response.Conflict(c, "TODO_NOT_OPEN")
 	case *todos.CompleteTooSoon:
 		return response.Conflict(c, "COMPLETE_TOO_SOON")
 	case *todos.CompleteConflict:
 		return response.Conflict(c, "TODO_CHANGED")
 	case *todos.CompleteUnexpected:
 		return response.InternalError(c, completeErr)
+	}
+	panic("unreachable")
+}
+
+func todoStatus(s todos.Status) string {
+	switch s {
+	case todos.StatusProcessing:
+		return "processing"
+	case todos.StatusActive:
+		return "active"
+	case todos.StatusRefused:
+		return "refused"
+	}
+	panic("unreachable")
+}
+
+type listTodosResponse struct {
+	ID         uuid.UUID  `json:"id"`
+	AssigneeID *uuid.UUID `json:"assigneeId"`
+	Title      string     `json:"title"`
+	Status     string     `json:"status"`
+	DueAt      *time.Time `json:"dueAt"`
+	Done       bool       `json:"done"`
+}
+
+func (s *Surface) listTodos(c *fiber.Ctx) error {
+	var before *uuid.UUID
+	if q := c.Query("before"); q != "" {
+		id, err := uuid.Parse(q)
+		if err != nil {
+			return response.BadRequest(c, "INVALID_BEFORE")
+		}
+		before = &id
+	}
+	res, listErr := s.todos.List(c.UserContext(), &todos.ListParams{ReaderID: auth.Caller(c), Before: before})
+	switch listErr.(type) {
+	case nil:
+		return response.Success(c, toListTodosResponse(res))
+	case *todos.ListUnexpected:
+		return response.InternalError(c, listErr)
+	}
+	panic("unreachable")
+}
+
+func toListTodosResponse(list []todos.ListResult) []listTodosResponse {
+	out := make([]listTodosResponse, len(list))
+	for i, r := range list {
+		out[i] = listTodosResponse{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, Status: todoStatus(r.Status), DueAt: r.DueAt, Done: r.Done}
+	}
+	return out
+}
+
+type editTodoRequest struct {
+	Title string `json:"title"`
+}
+
+func (s *Surface) editTodo(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return response.BadRequest(c, "INVALID_ID")
+	}
+	var req editTodoRequest
+	if err := c.BodyParser(&req); err != nil || strings.TrimSpace(req.Title) == "" {
+		return response.BadRequest(c, "INVALID_BODY")
+	}
+	editErr := s.todos.Edit(c.UserContext(), &todos.EditParams{OwnerID: auth.Caller(c), ID: id, Title: req.Title})
+	switch editErr.(type) {
+	case nil:
+		return response.Success(c, nil)
+	case *todos.EditNotFound:
+		return response.NotFound(c, "TODO_NOT_FOUND")
+	case *todos.EditNotOpen:
+		return response.Conflict(c, "TODO_NOT_OPEN")
+	case *todos.EditConflict:
+		return response.Conflict(c, "TODO_CHANGED")
+	case *todos.EditUnexpected:
+		return response.InternalError(c, editErr)
+	}
+	panic("unreachable")
+}
+
+func (s *Surface) deleteTodo(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return response.BadRequest(c, "INVALID_ID")
+	}
+	deleteErr := s.todos.Delete(c.UserContext(), &todos.DeleteParams{OwnerID: auth.Caller(c), ID: id})
+	switch deleteErr.(type) {
+	case nil:
+		return response.Success(c, nil)
+	case *todos.DeleteNotFound:
+		return response.NotFound(c, "TODO_NOT_FOUND")
+	case *todos.DeleteProcessing:
+		return response.Conflict(c, "TODO_PROCESSING")
+	case *todos.DeleteConflict:
+		return response.Conflict(c, "TODO_CHANGED")
+	case *todos.DeleteUnexpected:
+		return response.InternalError(c, deleteErr)
+	}
+	panic("unreachable")
+}
+
+func (s *Surface) retryTodo(c *fiber.Ctx) error {
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return response.BadRequest(c, "INVALID_ID")
+	}
+	retryErr := s.todos.Retry(c.UserContext(), &todos.RetryParams{OwnerID: auth.Caller(c), ID: id})
+	switch retryErr.(type) {
+	case nil:
+		return response.Success(c, nil)
+	case *todos.RetryNotFound:
+		return response.NotFound(c, "TODO_NOT_FOUND")
+	case *todos.RetryNotRefused:
+		return response.Conflict(c, "TODO_NOT_REFUSED")
+	case *todos.RetryConflict:
+		return response.Conflict(c, "TODO_CHANGED")
+	case *todos.RetryUnexpected:
+		return response.InternalError(c, retryErr)
 	}
 	panic("unreachable")
 }

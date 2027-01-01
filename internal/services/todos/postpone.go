@@ -28,6 +28,11 @@ type PostponeNotFound struct{}
 func (*PostponeNotFound) Error() string  { return "todo not found" }
 func (*PostponeNotFound) postponeError() {}
 
+type PostponeNotOpen struct{}
+
+func (*PostponeNotOpen) Error() string  { return "todo not paid for or already done" }
+func (*PostponeNotOpen) postponeError() {}
+
 type PostponeTooFar struct{}
 
 func (*PostponeTooFar) Error() string  { return "too long a delay" }
@@ -51,6 +56,9 @@ func (s *Service) Postpone(ctx context.Context, p *PostponeParams) PostponeError
 	}
 	if err != nil {
 		return &PostponeUnexpected{fmt.Errorf("postpone: %w", err)}
+	}
+	if !row.Open {
+		return &PostponeNotOpen{}
 	}
 	if !rules.CanPostpone(s.now(), p.To, row.Delays) {
 		return &PostponeTooFar{}

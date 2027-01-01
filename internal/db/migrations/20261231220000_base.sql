@@ -5,6 +5,7 @@ CREATE TABLE users (
     email              text NOT NULL,
     email_confirmed_at timestamptz,
     password_hash      text NOT NULL,
+    status             text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deleting')),
     created_at         timestamptz NOT NULL DEFAULT now(),
     updated_at         timestamptz NOT NULL DEFAULT now(),
     deleted_at         timestamptz
@@ -33,12 +34,26 @@ CREATE TABLE todos (
     due_at      timestamptz,
     delays      int NOT NULL DEFAULT 0,
     title       text NOT NULL,
+    status      text NOT NULL CHECK (status IN ('processing', 'active', 'refused')),
+    charge_id   uuid NOT NULL UNIQUE,
     done_at     timestamptz,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now(),
     deleted_at  timestamptz
 );
-CREATE INDEX todos_owner_id ON todos (owner_id, created_at) WHERE deleted_at IS NULL;
+CREATE INDEX todos_owner_id ON todos (owner_id, id) WHERE deleted_at IS NULL;
+CREATE INDEX todos_assignee_id ON todos (assignee_id, id) WHERE deleted_at IS NULL;
+CREATE INDEX todos_processing ON todos (id) WHERE status = 'processing' AND deleted_at IS NULL;
+
+CREATE TABLE billing_charges (
+    id           uuid PRIMARY KEY,
+    user_id      uuid NOT NULL,
+    amount_cents int NOT NULL,
+    status       text NOT NULL CHECK (status IN ('paid', 'declined')),
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    deleted_at   timestamptz
+);
 
 -- +goose Down
-DROP TABLE todos, users_codes, users;
+DROP TABLE billing_charges, todos, users_codes, users;

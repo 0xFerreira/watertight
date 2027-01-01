@@ -17,6 +17,15 @@ linters:
           list-mode: strict
           files: ["**/internal/store/*.go"]
           allow: [$gostd, uuid, github.com/jmoiron/sqlx, golang.org/x/crypto]
+        workflows-own-no-data:
+          files: ["**/internal/workflows/*.go"]
+          deny:
+            - pkg: github.com/jmoiron/sqlx
+              desc: workflows only call services
+            - pkg: database/sql
+              desc: workflows only call services
+            - pkg: watertight/internal/db
+              desc: workflows only call services
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:

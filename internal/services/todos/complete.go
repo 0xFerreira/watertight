@@ -26,6 +26,11 @@ type CompleteNotFound struct{}
 func (*CompleteNotFound) Error() string  { return "todo not found" }
 func (*CompleteNotFound) completeError() {}
 
+type CompleteNotOpen struct{}
+
+func (*CompleteNotOpen) Error() string  { return "todo not paid for or already done" }
+func (*CompleteNotOpen) completeError() {}
+
 type CompleteTooSoon struct{}
 
 func (*CompleteTooSoon) Error() string  { return "completed too soon" }
@@ -49,6 +54,9 @@ func (s *Service) Complete(ctx context.Context, p *CompleteParams) CompleteError
 	}
 	if err != nil {
 		return &CompleteUnexpected{fmt.Errorf("complete: %w", err)}
+	}
+	if !row.Open {
+		return &CompleteNotOpen{}
 	}
 	now := s.now()
 	if !rules.CanComplete(row.CreatedAt, now) {

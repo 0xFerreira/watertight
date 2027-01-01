@@ -11,6 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"watertight/cmd/watertight/api/internal/response"
+	"watertight/internal/services/users"
 )
 
 const (
@@ -18,9 +19,14 @@ const (
 	accessTTL = 24 * time.Hour
 )
 
-type Tokens struct{ secret []byte }
+type Tokens struct {
+	users  *users.Service
+	secret []byte
+}
 
-func NewTokens(secret string) *Tokens { return &Tokens{secret: []byte(secret)} }
+func NewTokens(u *users.Service, secret string) *Tokens {
+	return &Tokens{users: u, secret: []byte(secret)}
+}
 
 func (t *Tokens) Mint(userID uuid.UUID) (string, time.Time, error) {
 	now := time.Now()
@@ -51,8 +57,18 @@ func (t *Tokens) Require(c *fiber.Ctx) error {
 	if err != nil {
 		return response.Unauthorized(c, "AUTH_TOKEN_INVALID")
 	}
-	c.Locals(callerKey{}, userID)
-	return c.Next()
+	// A token outlives its user, so the user is looked up each time.
+	_, userErr := t.users.Get(c.UserContext(), &users.GetParams{ID: userID})
+	switch userErr.(type) {
+	case nil:
+		c.Locals(callerKey{}, userID)
+		return c.Next()
+	case *users.GetNotFound:
+		return response.Unauthorized(c, "AUTH_SESSION_INVALID")
+	case *users.GetUnexpected:
+		return response.InternalError(c, userErr)
+	}
+	panic("unreachable")
 }
 
 func (t *Tokens) parse(token string) (uuid.UUID, error) {
