@@ -75,6 +75,19 @@ func GetCreatedTodo(ctx context.Context, q sqlx.ExtContext, ownerID, id uuid.UUI
 	return getOwned[GetCreatedTodoRow](ctx, q, `SELECT status FROM todos`, ownerID, id)
 }
 
+type ListTodosFilter struct {
+	ReaderID uuid.UUID
+	Status   *TodoStatus
+	Done     *bool
+	After    *ListTodosCursor
+	Limit    int
+}
+
+type ListTodosCursor struct {
+	CreatedAt time.Time
+	ID        uuid.UUID
+}
+
 type ListTodosRow struct {
 	ID         uuid.UUID  `db:"id"`
 	AssigneeID *uuid.UUID `db:"assignee_id"`
@@ -82,15 +95,25 @@ type ListTodosRow struct {
 	Status     TodoStatus `db:"status"`
 	DueAt      *time.Time `db:"due_at"`
 	DoneAt     *time.Time `db:"done_at"`
+	CreatedAt  time.Time  `db:"created_at"`
 }
 
-// ListTodos goes from the newest down; ids are ordered by time. A nil before starts at the top.
-func ListTodos(ctx context.Context, q sqlx.ExtContext, readerID uuid.UUID, before *uuid.UUID, limit int) ([]ListTodosRow, error) {
+// ListTodos goes from the newest down.
+func ListTodos(ctx context.Context, q sqlx.ExtContext, f *ListTodosFilter) ([]ListTodosRow, error) {
+	var createdAt *time.Time
+	var id *uuid.UUID
+	if f.After != nil {
+		createdAt, id = &f.After.CreatedAt, &f.After.ID
+	}
 	var rows []ListTodosRow
 	err := sqlx.SelectContext(ctx, q, &rows, `
-		SELECT id, assignee_id, title, status, due_at, done_at
-		FROM todos WHERE (owner_id = $1 OR assignee_id = $1) AND ($2::uuid IS NULL OR id < $2) AND deleted_at IS NULL
-		ORDER BY id DESC LIMIT $3`, readerID, before, limit)
+		SELECT id, assignee_id, title, status, due_at, done_at, created_at
+		FROM todos
+		WHERE (owner_id = $1 OR assignee_id = $1) AND deleted_at IS NULL
+			AND ($2::text IS NULL OR status = $2)
+			AND ($3::bool IS NULL OR (done_at IS NOT NULL) = $3)
+			AND ($4::timestamptz IS NULL OR (created_at, id) < ($4, $5::uuid))
+		ORDER BY created_at DESC, id DESC LIMIT $6`, f.ReaderID, f.Status, f.Done, createdAt, id, f.Limit)
 	return rows, err
 }
 

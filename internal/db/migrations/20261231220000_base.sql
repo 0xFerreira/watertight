@@ -41,8 +41,8 @@ CREATE TABLE todos (
     updated_at  timestamptz NOT NULL DEFAULT now(),
     deleted_at  timestamptz
 );
-CREATE INDEX todos_owner_id ON todos (owner_id, id) WHERE deleted_at IS NULL;
-CREATE INDEX todos_assignee_id ON todos (assignee_id, id) WHERE deleted_at IS NULL;
+CREATE INDEX todos_owner_id ON todos (owner_id, created_at, id) WHERE deleted_at IS NULL;
+CREATE INDEX todos_assignee_id ON todos (assignee_id, created_at, id) WHERE deleted_at IS NULL;
 CREATE INDEX todos_processing ON todos (id) WHERE status = 'processing' AND deleted_at IS NULL;
 
 CREATE TABLE billing_charges (

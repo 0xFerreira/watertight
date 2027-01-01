@@ -22,3 +22,15 @@ func toStatus(s store.TodoStatus) Status {
 	}
 	panic("unknown todo status " + string(s))
 }
+
+func fromStatus(s Status) store.TodoStatus {
+	switch s {
+	case StatusProcessing:
+		return store.TodoProcessing
+	case StatusActive:
+		return store.TodoActive
+	case StatusRefused:
+		return store.TodoRefused
+	}
+	panic("unknown todo status")
+}

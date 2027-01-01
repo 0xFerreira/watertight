@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"time"
 	"uuid"
@@ -8,6 +9,7 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"watertight/cmd/watertight/api/app/internal/auth"
+	"watertight/cmd/watertight/api/internal/parameters"
 	"watertight/cmd/watertight/api/internal/response"
 	"watertight/internal/services/todos"
 	"watertight/internal/services/users"
@@ -175,6 +177,23 @@ func todoStatus(s todos.Status) string {
 	panic("unreachable")
 }
 
+type listTodosRequest struct {
+	Status *todoStatusParam `query:"status"`
+	Done   *bool            `query:"done"`
+}
+
+type todoStatusParam todos.Status
+
+func (p *todoStatusParam) UnmarshalText(text []byte) error {
+	for _, s := range []todos.Status{todos.StatusProcessing, todos.StatusActive, todos.StatusRefused} {
+		if todoStatus(s) == string(text) {
+			*p = todoStatusParam(s)
+			return nil
+		}
+	}
+	return errors.New("unknown todo status")
+}
+
 type listTodosResponse struct {
 	ID         uuid.UUID  `json:"id"`
 	AssigneeID *uuid.UUID `json:"assigneeId"`
@@ -185,25 +204,28 @@ type listTodosResponse struct {
 }
 
 func (s *Surface) listTodos(c *fiber.Ctx) error {
-	var before *uuid.UUID
-	if q := c.Query("before"); q != "" {
-		id, err := uuid.Parse(q)
-		if err != nil {
-			return response.BadRequest(c, "INVALID_BEFORE")
-		}
-		before = &id
+	var req listTodosRequest
+	page, err := parameters.Parse(c, &req)
+	if err != nil {
+		return response.InvalidParam(c, err)
 	}
-	res, listErr := s.todos.List(c.UserContext(), &todos.ListParams{ReaderID: auth.Caller(c), Before: before})
+	res, listErr := s.todos.List(c.UserContext(), &todos.ListParams{
+		ReaderID: auth.Caller(c),
+		Status:   (*todos.Status)(req.Status),
+		Done:     req.Done,
+		After:    (*todos.ListCursor)(page.Cursor),
+		Limit:    int(page.Limit),
+	})
 	switch listErr.(type) {
 	case nil:
-		return response.Success(c, toListTodosResponse(res))
+		return response.Page(c, toListTodosResponse(res.Todos), (*parameters.Cursor)(res.Next))
 	case *todos.ListUnexpected:
 		return response.InternalError(c, listErr)
 	}
 	panic("unreachable")
 }
 
-func toListTodosResponse(list []todos.ListResult) []listTodosResponse {
+func toListTodosResponse(list []todos.ListTodo) []listTodosResponse {
 	out := make([]listTodosResponse, len(list))
 	for i, r := range list {
 		out[i] = listTodosResponse{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, Status: todoStatus(r.Status), DueAt: r.DueAt, Done: r.Done}

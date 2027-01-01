@@ -7,6 +7,7 @@ cmd/watertight/
 ├── main.go
 └── api/
     ├── app/                 one surface: requests, responses, its own tokens
+    ├── internal/parameters/ reads the query string: the page and a route's own filters
     └── internal/response/   the only place that writes an answer
 internal/
 ├── services/<name>/         one file per method: its params, result and errors
@@ -46,12 +47,14 @@ Everything is under `/app/v1`, and all but the first two need `Authorization: Be
 | `POST /sign-up` | `name`, `email`, `password` |
 | `POST /sign-in` | `email`, `password` |
 | `GET`, `PATCH`, `DELETE /me` | `PATCH` takes `name` |
-| `GET /todos` | newest first, 50 at a time; `?before=<id>` for the next page |
+| `GET /todos` | newest first; `?status=`, `?done=` and the page |
 | `POST /todos` | `id`, a uuid v7 chosen by the client, and `title` |
 | `GET`, `PATCH`, `DELETE /todos/:id` | `PATCH` takes `title` |
 | `POST /todos/:id/postpone` | `to` |
 | `POST /todos/:id/assign` | `userId` |
 | `POST /todos/:id/complete`, `/retry` | |
+
+Every list takes `limit`, 20 by default and 100 at most, and `cursor`, which is the `pagination.nextCursor` of the answer before and `null` on the last page. A parameter that is unknown or can't be read is a 400 naming it.
 
 ## Running it
 

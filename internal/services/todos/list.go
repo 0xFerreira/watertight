@@ -9,15 +9,28 @@ import (
 	"watertight/internal/services/todos/internal/store"
 )
 
-const pageSize = 50
-
 type ListParams struct {
 	ReaderID uuid.UUID
-	// The last id of the page before, nil for the first.
-	Before *uuid.UUID
+	// Nil means any.
+	Status *Status
+	Done   *bool
+	// Where the page before ended, nil for the first.
+	After *ListCursor
+	Limit int
+}
+
+type ListCursor struct {
+	CreatedAt time.Time
+	ID        uuid.UUID
 }
 
 type ListResult struct {
+	Todos []ListTodo
+	// Nil on the last page.
+	Next *ListCursor
+}
+
+type ListTodo struct {
 	ID         uuid.UUID
 	AssigneeID *uuid.UUID
 	Title      string
@@ -38,14 +51,25 @@ func (e *ListUnexpected) Error() string { return e.Cause.Error() }
 func (e *ListUnexpected) Unwrap() error { return e.Cause }
 func (*ListUnexpected) listError()      {}
 
-func (s *Service) List(ctx context.Context, p *ListParams) ([]ListResult, ListError) {
-	rows, err := store.ListTodos(ctx, s.db, p.ReaderID, p.Before, pageSize)
+func (s *Service) List(ctx context.Context, p *ListParams) (*ListResult, ListError) {
+	// One more than asked tells whether there is a next page.
+	filter := &store.ListTodosFilter{ReaderID: p.ReaderID, Done: p.Done, After: (*store.ListTodosCursor)(p.After), Limit: p.Limit + 1}
+	if p.Status != nil {
+		filter.Status = new(fromStatus(*p.Status))
+	}
+	rows, err := store.ListTodos(ctx, s.db, filter)
 	if err != nil {
 		return nil, &ListUnexpected{fmt.Errorf("list todos: %w", err)}
 	}
-	out := make([]ListResult, len(rows))
-	for i, r := range rows {
-		out[i] = ListResult{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, Status: toStatus(r.Status), DueAt: r.DueAt, Done: r.DoneAt != nil}
+	res := &ListResult{}
+	if len(rows) > p.Limit {
+		rows = rows[:p.Limit]
+		last := rows[p.Limit-1]
+		res.Next = &ListCursor{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
-	return out, nil
+	res.Todos = make([]ListTodo, len(rows))
+	for i, r := range rows {
+		res.Todos[i] = ListTodo{ID: r.ID, AssigneeID: r.AssigneeID, Title: r.Title, Status: toStatus(r.Status), DueAt: r.DueAt, Done: r.DoneAt != nil}
+	}
+	return res, nil
 }

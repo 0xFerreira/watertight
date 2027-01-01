@@ -1,9 +1,12 @@
 package response
 
 import (
+	"errors"
 	"log/slog"
 
 	"github.com/gofiber/fiber/v2"
+
+	"watertight/cmd/watertight/api/internal/parameters"
 )
 
 type envelope struct {
@@ -11,10 +14,32 @@ type envelope struct {
 	Code   int    `json:"code,omitempty"`
 	Reason string `json:"reason,omitempty"`
 	Data   any    `json:"data,omitempty"`
+
+	Pagination *pagination `json:"pagination,omitempty"`
+}
+
+type pagination struct {
+	// Null on the last page.
+	NextCursor *parameters.Cursor `json:"nextCursor"`
 }
 
 func Success(c *fiber.Ctx, data any) error {
 	return c.Status(fiber.StatusOK).JSON(envelope{Status: "success", Data: data})
+}
+
+// Page answers a list. A nil next means this is the last page.
+func Page(c *fiber.Ctx, data any, next *parameters.Cursor) error {
+	return c.Status(fiber.StatusOK).JSON(envelope{Status: "success", Data: data, Pagination: &pagination{NextCursor: next}})
+}
+
+// InvalidParam answers an error from parameters.Parse.
+func InvalidParam(c *fiber.Ctx, err error) error {
+	invalid, ok := errors.AsType[*parameters.Invalid](err)
+	if !ok {
+		return InternalError(c, err)
+	}
+	return c.Status(fiber.StatusBadRequest).
+		JSON(envelope{Status: "fail", Code: fiber.StatusBadRequest, Reason: "INVALID_PARAM", Data: fiber.Map{"field": invalid.Name}})
 }
 
 func Created(c *fiber.Ctx, data any) error {
