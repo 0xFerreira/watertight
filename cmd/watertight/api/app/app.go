@@ -22,5 +22,9 @@ func (s *Surface) Register(r fiber.Router) {
 	r.Post("/sign-in", s.signIn)
 
 	r.Use(s.tokens.Require)
+	r.Post("/todos", s.createTodo)
 	r.Get("/todos/:id", s.getTodo)
+	r.Post("/todos/:id/postpone", s.postponeTodo)
+	r.Post("/todos/:id/assign", s.assignTodo)
+	r.Post("/todos/:id/complete", s.completeTodo)
 }

@@ -19,14 +19,15 @@ type GetTodoRow struct {
 	ID         uuid.UUID  `db:"id"`
 	AssigneeID *uuid.UUID `db:"assignee_id"`
 	Title      string     `db:"title"`
+	DueAt      *time.Time `db:"due_at"`
 	DoneAt     *time.Time `db:"done_at"`
 }
 
-func GetTodo(ctx context.Context, q sqlx.ExtContext, ownerID, id uuid.UUID) (*GetTodoRow, error) {
+func GetTodo(ctx context.Context, q sqlx.ExtContext, readerID, id uuid.UUID) (*GetTodoRow, error) {
 	var r GetTodoRow
 	err := sqlx.GetContext(ctx, q, &r, `
-		SELECT id, assignee_id, title, done_at
-		FROM todos WHERE id = $1 AND owner_id = $2 AND deleted_at IS NULL`, id, ownerID)
+		SELECT id, assignee_id, title, due_at, done_at
+		FROM todos WHERE id = $1 AND (owner_id = $2 OR assignee_id = $2) AND deleted_at IS NULL`, id, readerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrTodoNotFound
 	}
@@ -34,6 +35,20 @@ func GetTodo(ctx context.Context, q sqlx.ExtContext, ownerID, id uuid.UUID) (*Ge
 		return nil, err
 	}
 	return &r, nil
+}
+
+type InsertTodoRow struct {
+	ID        uuid.UUID
+	OwnerID   uuid.UUID
+	Title     string
+	CreatedAt time.Time
+}
+
+func InsertTodo(ctx context.Context, q sqlx.ExtContext, r *InsertTodoRow) error {
+	_, err := q.ExecContext(ctx, `
+		INSERT INTO todos (id, owner_id, title, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $4)`, r.ID, r.OwnerID, r.Title, r.CreatedAt)
+	return err
 }
 
 type GetTodoToPostponeRow struct {

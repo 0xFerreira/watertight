@@ -17,6 +17,10 @@ func Success(c *fiber.Ctx, data any) error {
 	return c.Status(fiber.StatusOK).JSON(envelope{Status: "success", Data: data})
 }
 
+func Created(c *fiber.Ctx, data any) error {
+	return c.Status(fiber.StatusCreated).JSON(envelope{Status: "success", Data: data})
+}
+
 func BadRequest(c *fiber.Ctx, reason string) error {
 	return Fail(c, fiber.StatusBadRequest, reason)
 }
@@ -27,6 +31,10 @@ func Unauthorized(c *fiber.Ctx, reason string) error {
 
 func NotFound(c *fiber.Ctx, reason string) error {
 	return Fail(c, fiber.StatusNotFound, reason)
+}
+
+func Conflict(c *fiber.Ctx, reason string) error {
+	return Fail(c, fiber.StatusConflict, reason)
 }
 
 func Fail(c *fiber.Ctx, status int, reason string) error {

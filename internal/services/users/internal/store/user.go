@@ -39,3 +39,20 @@ func FindUserByPassword(ctx context.Context, q sqlx.ExtContext, email, password 
 	}
 	return r.ID, nil
 }
+
+type GetUserRow struct {
+	ID   uuid.UUID `db:"id"`
+	Name string    `db:"name"`
+}
+
+func GetUser(ctx context.Context, q sqlx.ExtContext, id uuid.UUID) (*GetUserRow, error) {
+	var r GetUserRow
+	err := sqlx.GetContext(ctx, q, &r, `SELECT id, name FROM users WHERE id = $1 AND deleted_at IS NULL`, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrUserNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &r, nil
+}
